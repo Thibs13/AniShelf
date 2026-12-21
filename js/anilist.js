@@ -37,7 +37,6 @@ async function chercherCatalogue(texte, adulte, options) {
   return versMedias(data.Page.media, adulte);
 }
 
-// Avec l'option 18+, les deux catalogues sont interrogés puis alternés, pour qu'aucun ne noie l'autre.
 export async function rechercher(texte, options = {}) {
   const listes = await Promise.all((options.adulte ? [false, true] : [false])
     .map(adulte => chercherCatalogue(texte, adulte, options)));
@@ -84,7 +83,6 @@ export function filtrerDejaPresents(medias, animes) {
 const TYPES = { TV: 'Série', TV_SHORT: 'Série courte', MOVIE: 'Film', SPECIAL: 'Spécial', OVA: 'OAV', ONA: 'Web', MUSIC: 'Clip' };
 const ENTITES = { '&amp;': '&', '&quot;': '"', '&#039;': '\'', '&lt;': '<', '&gt;': '>', '&nbsp;': ' ' };
 
-// Le texte est affiché avec textContent : on retire seulement la mise en forme.
 const enTexte = html => html
   .replace(/\n/g, '')
   .replace(/<br\s*\/?>/gi, '\n')
