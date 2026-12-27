@@ -1,11 +1,12 @@
 const CACHE = 'mes-animes';
 const CACHE_AFFICHES = 'anishelf-affiches';
-const AFFICHES = 'https://s4.anilist.co/';
+// Les affiches seulement : les portraits de personnages prendraient leur place.
+const AFFICHES = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/';
 const ICONES = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2';
 const FICHIERS = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png',
   'js/app.js', 'js/store.js', 'js/anilist.js', 'js/dom.js', 'js/home.js', 'js/add.js', 'js/sheet.js', 'js/dernier.js',
-  'js/stats.js', 'js/profil.js', 'js/reglages.js', 'js/details.js',
+  'js/stats.js', 'js/profil.js', 'js/reglages.js', 'js/anime.js',
   `${ICONES}/css/all.min.css`, `${ICONES}/webfonts/fa-solid-900.woff2`, `${ICONES}/webfonts/fa-regular-400.woff2`,
 ];
 

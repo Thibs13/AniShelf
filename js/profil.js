@@ -3,16 +3,13 @@ import { STATUTS } from './store.js';
 import { NOMS } from './home.js';
 import { calculer, formaterDuree } from './stats.js';
 import { durees } from './anilist.js';
-import { lireAdulte, choisirAdulte } from './reglages.js';
+import { lireAdulte, choisirAdulte, themeActuel, appliquerTheme } from './reglages.js';
 
 const THEMES = [['auto', 'circle-half-stroke', 'Auto'], ['clair', 'sun', 'Clair'], ['sombre', 'moon', 'Sombre']];
 let dureesDemandees = false;
 
-const themeActuel = () => document.documentElement.dataset.theme ?? 'auto';
-
 function choisirTheme(theme) {
-  if (theme === 'auto') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+  appliquerTheme(theme);
   // Le choix s'applique même si le téléphone refuse de le mémoriser.
   try { localStorage.setItem('mes-animes:theme', theme); } catch {}
 }

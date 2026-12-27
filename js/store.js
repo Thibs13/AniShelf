@@ -13,7 +13,9 @@ const ficheValide = a =>
   entier(a.episodeActuel, 0) &&
   (a.note === null || (entier(a.note, 1) && a.note <= 5)) &&
   typeof a.ajouteLe === 'string' &&
-  (a.duree === undefined || a.duree === null || entier(a.duree, 1)); // absente des anciennes listes
+  // Absents des anciennes listes, donc facultatifs : sans eux, la fiche reste valable.
+  (a.duree === undefined || a.duree === null || entier(a.duree, 1)) &&
+  (a.rang === undefined || Number.isSafeInteger(a.rang));
 
 function lire(texte) {
   const animes = JSON.parse(texte)?.animes;
@@ -25,7 +27,11 @@ function lire(texte) {
 
 const serialiser = animes => JSON.stringify({ version: 1, animes });
 const simplifier = texte => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-const recentsDAbord = (a, b) => b.ajouteLe.localeCompare(a.ajouteLe);
+
+// Ordre d'affichage : petit rang en haut. Les fiches d'avant n'en ont pas : elles valent 0
+// et gardent entre elles leur ordre d'origine, la plus récente en tête.
+const rang = a => a.rang ?? 0;
+const parRang = (a, b) => rang(a) - rang(b) || b.ajouteLe.localeCompare(a.ajouteLe);
 
 export function createStore(storage, now = () => new Date()) {
   let animes = [];
@@ -35,25 +41,33 @@ export function createStore(storage, now = () => new Date()) {
     illisible: false,
     list: () => animes.map(a => ({ ...a })),
     get: id => store.list().find(a => a.id === id) ?? null,
-    parStatut: statut => store.list().filter(a => a.statut === statut).sort(recentsDAbord),
-    chercher: texte => store.list().filter(a => simplifier(a.titre).includes(simplifier(texte))).sort(recentsDAbord),
+    parStatut: statut => store.list().filter(a => a.statut === statut).sort(parRang),
+    chercher: texte => store.list().filter(a => simplifier(a.titre).includes(simplifier(texte))).sort(parRang),
 
     ajouter(media, statut) {
       verifierStatut(statut);
       if (animes.some(a => a.id === media.id)) throw new Error('Cet animé est déjà dans ta liste.');
       const { id, titre, affiche, episodes, duree = null } = media;
       const episodeActuel = statut === 'vu' ? episodes ?? 0 : 0;
-      const fiche = { id, titre, affiche, episodes, duree, statut, episodeActuel, note: null, ajouteLe: now().toISOString() };
+      const fiche = { id, titre, affiche, episodes, duree, statut, episodeActuel, note: null, ajouteLe: now().toISOString(), rang: enDernier() };
       // Même contrôle qu'à la lecture : une fiche refusée ensuite bloquerait toute la liste.
       if (!ficheValide(fiche)) throw new Error('Impossible d’ajouter cet animé : sa fiche est incomplète.');
       ecrire([...animes, fiche]);
     },
     changerStatut(id, statut) {
       verifierStatut(statut);
-      modifier(id, a => ({ statut, episodeActuel: statut === 'vu' && a.episodes ? a.episodes : a.episodeActuel }));
+      modifier(id, a => (a.statut === statut ? {} : {
+        statut,
+        episodeActuel: statut === 'vu' && a.episodes ? a.episodes : a.episodeActuel,
+        rang: enDernier(),
+      }));
     },
     changerEpisode(id, delta) {
-      modifier(id, a => ({ episodeActuel: Math.min(Math.max(a.episodeActuel + delta, 0), a.episodes ?? Infinity) }));
+      modifier(id, a => {
+        const episodeActuel = Math.min(Math.max(a.episodeActuel + delta, 0), a.episodes ?? Infinity);
+        const remonte = a.statut === 'en-cours' && episodeActuel > a.episodeActuel;
+        return remonte ? { episodeActuel, rang: enPremier() } : { episodeActuel };
+      });
     },
     noter(id, note) {
       if (note !== null && !(entier(note, 1) && note <= 5)) throw new Error('La note va de 1 à 5.');
@@ -83,6 +97,9 @@ export function createStore(storage, now = () => new Date()) {
   function verifierStatut(statut) {
     if (!STATUTS.includes(statut)) throw new Error('Statut inconnu.');
   }
+
+  const enDernier = () => Math.max(0, ...animes.map(rang)) + 1;
+  const enPremier = () => Math.min(0, ...animes.map(rang)) - 1;
 
   function enregistrer(suivants) {
     try {

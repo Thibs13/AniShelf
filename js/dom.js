@@ -22,6 +22,20 @@ export function affiche({ titre, affiche: lien }, prioritaire = false) {
   return image;
 }
 
+// Champ de recherche avec sa croix ; saisie(texte, efface) est appelée à chaque changement.
+export function champRecherche(nom, valeur, saisie) {
+  const champ = el('input', {
+    type: 'search', value: valeur, placeholder: nom, 'aria-label': nom, autocomplete: 'off', enterKeyHint: 'search',
+    oninput: () => { effacer.hidden = !champ.value; saisie(champ.value, false); },
+    onkeydown: e => { if (e.key === 'Enter') champ.blur(); }, // range le clavier
+  });
+  const effacer = el('button', {
+    type: 'button', className: 'effacer', 'aria-label': 'Effacer la recherche', hidden: !valeur,
+    onclick: () => { champ.value = ''; effacer.hidden = true; saisie('', true); champ.focus(); },
+  }, icone('circle-xmark'));
+  return el('div', { className: 'recherche verre' }, icone('magnifying-glass'), champ, effacer);
+}
+
 export function message(texte) {
   document.querySelector('.message')?.remove();
   const noeud = el('p', { className: 'message', role: 'status' }, texte);

@@ -1,24 +1,25 @@
-import { el, affiche, icone, tenter } from './dom.js';
+import { el, affiche, icone, tenter, champRecherche } from './dom.js';
 import { STATUTS } from './store.js';
 
 export const NOMS = { 'en-cours': 'En cours', 'a-voir': 'À voir', 'en-pause': 'En pause', vu: 'Vus' };
 let requete = '';
 const PAR_RANGEE = 15; // « Tout voir » montre le reste
+const defilements = {}; // position de chaque rangée, retrouvée en revenant d'une fiche
 
 export const progression = a => `Épisode ${a.episodeActuel}${a.episodes ? ` sur ${a.episodes}` : ''}`;
 
 const vignette = (a, actions, legende, prioritaire) =>
-  el('button', { type: 'button', className: 'vignette', 'aria-label': a.titre, onclick: () => actions.ouvrirFiche(a.id) },
+  el('button', { type: 'button', className: 'vignette', 'aria-label': a.titre, onclick: () => actions.ouvrirAnime(a) },
     el('span', { className: 'cadre' }, affiche(a, prioritaire),
       legende && a.note && el('span', { className: 'badge' }, icone('star'), ` ${a.note}`)),
     legende && el('span', { className: 'legende' }, a.titre));
 
 const grille = (animes, actions) => el('div', { className: 'grille' }, animes.map(a => vignette(a, actions, true)));
 
-function carte(a, store, actions) {
+function carte(a, store, actions, prioritaire) {
   return el('div', { className: 'carte' },
-    vignette(a, actions),
-    el('button', { type: 'button', className: 'infos', onclick: () => actions.ouvrirFiche(a.id) },
+    vignette(a, actions, false, prioritaire),
+    el('button', { type: 'button', className: 'infos', onclick: () => actions.ouvrirAnime(a) },
       el('span', { className: 'titre' }, a.titre),
       el('span', { className: 'detail' }, progression(a)),
       a.episodes && el('progress', { max: a.episodes, value: a.episodeActuel })),
@@ -35,8 +36,8 @@ function section(statut, store, actions, enTete) {
     el('h2', {}, `${NOMS[statut]} `, el('span', { className: 'compte' }, String(animes.length))),
     statut !== 'en-cours' && el('button', { type: 'button', className: 'lien', onclick: () => actions.ouvrirListe(statut) }, 'Tout voir'));
   const contenu = statut === 'en-cours'
-    ? animes.map(a => carte(a, store, actions))
-    : el('div', { className: 'rangee' }, animes.slice(0, PAR_RANGEE).map((a, i) => vignette(a, actions, true, enTete && i < 4)));
+    ? el('div', { className: 'groupe' }, animes.map((a, i) => carte(a, store, actions, i < 6)))
+    : el('div', { className: 'rangee', id: `rangee-${statut}`, onscroll: e => { defilements[statut] = e.target.scrollLeft; } }, animes.slice(0, PAR_RANGEE).map((a, i) => vignette(a, actions, true, enTete && i < 4)));
   return el('section', { className: 'section' }, titre, contenu);
 }
 
@@ -61,14 +62,14 @@ function corps(store, actions) {
 
 export function afficherAccueil(racine, store, actions) {
   const zone = el('div');
-  const remplir = () => zone.replaceChildren(...[corps(store, actions)].flat());
+  const remplir = () => {
+    zone.replaceChildren(...[corps(store, actions)].flat());
+    for (const rangee of zone.querySelectorAll('.rangee')) rangee.scrollLeft = defilements[rangee.id.slice('rangee-'.length)] ?? 0;
+  };
   racine.replaceChildren(
     el('header', { className: 'entete' },
       el('h1', {}, 'AniShelf')),
-    el('input', {
-      type: 'search', value: requete, placeholder: 'Rechercher dans ma liste', 'aria-label': 'Rechercher dans ma liste',
-      oninput: e => { requete = e.target.value; remplir(); },
-    }),
+    champRecherche('Rechercher dans ma liste', requete, texte => { requete = texte; remplir(); }),
     zone);
   remplir();
 }
@@ -77,7 +78,7 @@ export function afficherListe(racine, store, statut, actions) {
   const animes = store.parStatut(statut);
   racine.replaceChildren(
     el('header', { className: 'entete' },
-      el('button', { type: 'button', className: 'rond', 'aria-label': 'Retour', onclick: actions.retour }, icone('chevron-left')),
+      el('button', { type: 'button', className: 'rond verre', 'aria-label': 'Retour', onclick: actions.retour }, icone('chevron-left')),
       el('h1', {}, `${NOMS[statut]} `, el('span', { className: 'compte' }, String(animes.length)))),
     animes.length ? grille(animes, actions) : el('p', { className: 'vide' }, 'Plus aucun animé ici.'));
 }

@@ -1,16 +1,17 @@
-import { el, affiche, icone, tenter } from './dom.js';
+import { el, affiche, icone, tenter, champRecherche } from './dom.js';
 import { rechercher, tendances, recommandations, choisirBase, filtrerDejaPresents } from './anilist.js';
 import { dernierSeulement } from './dernier.js';
 import { choisirStatut } from './sheet.js';
-import { ouvrirDetails } from './details.js';
 import { lireAdulte } from './reglages.js';
 
 // Gardés d'une visite à l'autre pour limiter les requêtes (AniList bloque au-delà d'un certain nombre).
 let requete = '';
+let derniers = null; // { cle, medias } : la dernière recherche, pour la retrouver en revenant d'une fiche
+let baseRecos = null;
 let cacheTendances = null;
 const cacheRecos = new Map();
 
-export function afficherAjout(racine, store) {
+export function afficherAjout(racine, store, actions, revient) {
   const resultats = el('div', { className: 'resultats', 'aria-live': 'polite' });
   const suggestions = el('div');
   const adulte = lireAdulte();
@@ -31,21 +32,19 @@ export function afficherAjout(racine, store) {
     };
     marquer();
     return el('div', { className: 'carte' },
-      el('button', { type: 'button', className: 'vignette', 'aria-label': `Détails de ${media.titre}`, onclick: () => ouvrirDetails(store, media, marquer) }, affiche(media)),
-      el('button', { type: 'button', className: 'infos titre', onclick: () => ouvrirDetails(store, media, marquer) }, media.titre),
+      el('button', { type: 'button', className: 'vignette', 'aria-label': `Détails de ${media.titre}`, onclick: () => actions.ouvrirAnime(media) }, affiche(media)),
+      el('button', { type: 'button', className: 'infos titre', onclick: () => actions.ouvrirAnime(media) }, media.titre),
       bouton);
   }
 
   function vignette(media) {
-    const bouton = el('button', { type: 'button', className: 'vignette', 'aria-label': `Détails de ${media.titre}` },
+    return el('button', { type: 'button', className: 'vignette', 'aria-label': `Détails de ${media.titre}`, onclick: () => actions.ouvrirAnime(media) },
       affiche(media), el('span', { className: 'legende' }, media.titre));
-    bouton.onclick = () => ouvrirDetails(store, media, () => bouton.remove());
-    return bouton;
   }
 
   const bloc = (titre, contenu) =>
     el('section', { className: 'section' }, el('div', { className: 'titre-section' }, el('h2', {}, titre)), contenu);
-  const liste = medias => medias.slice(0, 4).map(ligne);
+  const liste = medias => el('div', { className: 'groupe' }, medias.map(ligne));
   const grille = medias => el('div', { className: 'grille' }, medias.map(vignette));
   const info = texte => el('p', { className: 'vide' }, texte);
 
@@ -57,11 +56,15 @@ export function afficherAjout(racine, store) {
       return;
     }
     suggestions.hidden = true;
+    const montrer = medias => resultats.replaceChildren(medias.length ? liste(medias) : info('Aucun animé trouvé.'));
+    const cle = `${adulte}:${texte}`;
+    if (derniers?.cle === cle) return montrer(derniers.medias);
     resultats.replaceChildren(info('Recherche…'));
     try {
       const medias = await chercher(texte);
       if (medias === undefined || texte !== requete.trim()) return;
-      resultats.replaceChildren(...(medias.length ? medias.map(ligne) : [info('Aucun animé trouvé.')]));
+      derniers = { cle, medias };
+      montrer(medias);
     } catch (erreur) {
       resultats.replaceChildren(info(erreur.message));
     }
@@ -69,7 +72,9 @@ export function afficherAjout(racine, store) {
 
   async function suggerer() {
     const animes = store.list();
-    const base = choisirBase(animes);
+    // En revenant d'une fiche, on garde les mêmes recommandations ; sinon on en change.
+    const base = (revient && animes.find(a => a.id === baseRecos)) || choisirBase(animes);
+    baseRecos = base?.id ?? null;
     const zoneRecos = el('div');
     const zoneTendances = el('div');
     suggestions.replaceChildren(zoneRecos, zoneTendances);
@@ -87,18 +92,16 @@ export function afficherAjout(racine, store) {
       remplir(zoneRecos, `Parce que tu as aimé ${base.titre}`, async () => {
         if (!cacheRecos.has(base.id)) cacheRecos.set(base.id, await recommandations(base.id));
         return cacheRecos.get(base.id);
-      }, liste, false);
+      }, medias => liste(medias.slice(0, 4)), false);
     }
     remplir(zoneTendances, 'Tendances du moment', async () => (cacheTendances ??= await tendances()), grille, true);
   }
 
-  const champ = el('input', {
-    type: 'search', value: requete, placeholder: 'Titre d’un animé', 'aria-label': 'Titre d’un animé',
-    oninput: e => {
-      requete = e.target.value;
-      clearTimeout(attente);
-      attente = setTimeout(lancer, 400);
-    },
+  const champ = champRecherche('Titre d’un animé', requete, (texte, efface) => {
+    requete = texte;
+    clearTimeout(attente);
+    if (efface) lancer();
+    else attente = setTimeout(lancer, 400);
   });
 
   racine.replaceChildren(
